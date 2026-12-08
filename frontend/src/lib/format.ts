@@ -93,3 +93,15 @@ export function formatAmounts(amounts: { quantity: number; unit: string | null }
 	if (unquantified && parts.length) parts.push('lidt');
 	return parts.join(' + ');
 }
+
+/** 1.25 -> "1,25 kr.", 105 -> "105 kr." */
+export function kroner(price: number | null): string {
+	if (price === null) return '';
+	const s = Number.isInteger(price) ? String(price) : price.toFixed(2).replace('.', ',');
+	return `${s} kr.`;
+}
+
+/** Mærket på en række med tilbud: "Tilbud 105 kr." eller "Tilbud? 12 kr." */
+export function offerLabel(o: { price: number | null; sure: boolean }): string {
+	return [o.sure ? 'Tilbud' : 'Tilbud?', kroner(o.price)].filter(Boolean).join(' ');
+}

@@ -6,9 +6,13 @@ annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
+anthropic==2.18.0
+    # via madplan (pyproject.toml)
 anyio==4.15.1
     # via
+    #   anthropic
     #   httpx
+    #   httpx2
     #   starlette
 argon2-cffi==25.1.0
     # via madplan (pyproject.toml)
@@ -16,6 +20,7 @@ argon2-cffi-bindings==26.1.0
     # via argon2-cffi
 beautifulsoup4==4.15.0
     # via
+    #   madplan (pyproject.toml)
     #   mf2py
     #   recipe-scrapers
 certifi==2026.7.22
@@ -33,6 +38,8 @@ click==8.5.0
     # via uvicorn
 cryptography==50.0.2
     # via madplan (pyproject.toml)
+docstring-parser==0.18.0
+    # via anthropic
 extruct==0.18.0
     # via recipe-scrapers
 fastapi==0.141.1
@@ -40,6 +47,7 @@ fastapi==0.141.1
 h11==0.16.0
     # via
     #   httpcore
+    #   httpcore2
     #   uvicorn
 html-text==0.7.1
     # via extruct
@@ -49,15 +57,22 @@ html5lib==1.1
     #   pyrdfa3
 httpcore==1.0.9
     # via httpx
+httpcore2==2.18.1
+    # via httpx2
 httpx==0.28.1
     # via madplan (pyproject.toml)
+httpx2==2.18.1
+    # via anthropic
 idna==3.20
     # via
     #   anyio
     #   httpx
+    #   httpx2
     #   requests
 isodate==0.7.2
     # via recipe-scrapers
+jiter==0.19.0
+    # via anthropic
 jstyleson==0.0.2
     # via extruct
 lxml==6.1.3
@@ -75,10 +90,14 @@ markupsafe==3.0.3
     # via mako
 mf2py==2.0.2
     # via extruct
+opentelemetry-api==1.46.1
+    # via anthropic
 pycparser==3.0
     # via cffi
 pydantic==2.13.5
-    # via fastapi
+    # via
+    #   anthropic
+    #   fastapi
 pydantic-core==2.46.5
     # via pydantic
 pyparsing==3.3.3
@@ -99,6 +118,8 @@ requests==2.34.2
     #   pyrdfa3
 six==1.17.0
     # via html5lib
+sniffio==1.3.1
+    # via anthropic
 soupsieve==2.10
     # via beautifulsoup4
 sqlalchemy==2.1.1
@@ -107,12 +128,19 @@ sqlalchemy==2.1.1
     #   alembic
 starlette==1.7.0
     # via fastapi
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
 typing-extensions==4.16.0
     # via
     #   alembic
+    #   anthropic
     #   anyio
     #   beautifulsoup4
     #   fastapi
+    #   httpx2
+    #   opentelemetry-api
     #   pydantic
     #   pydantic-core
     #   sqlalchemy

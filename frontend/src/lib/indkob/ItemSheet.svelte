@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { weekday } from '$lib/dates';
-	import { formatAmounts } from '$lib/format';
-	import type { ShoppingItem } from '$lib/types';
+	import { weekday, weekdayName, shortDate } from '$lib/dates';
+	import { formatAmounts, kroner } from '$lib/format';
+	import type { ShoppingItem, ShoppingOffer } from '$lib/types';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
 
@@ -15,9 +15,11 @@
 		onpick: () => void;
 		/** Egen vare: fjern den fra listen. */
 		onremove: () => void;
+		/** "Ikke dette tilbud": tilbuddet passer ikke til varen. */
+		onreject: (offer: ShoppingOffer) => void;
 		onclose: () => void;
 	}
-	let { item, department, onhome, onpick, onremove, onclose }: Props = $props();
+	let { item, department, onhome, onpick, onremove, onreject, onclose }: Props = $props();
 
 	// Knapperne lader først arket glide ud. Så udføres handlingen, og rækken
 	// får fokus igen, før vare-vælgeren eventuelt åbner.
@@ -48,6 +50,18 @@
 	{:else if item.unknown}
 		<p class="pad line">Appen kender ikke varen. Den står under Andet.</p>
 	{/if}
+	{#each item.offers ?? [] as offer (offer.id)}
+		<div class="offer">
+			<p class="eyebrow">Bilka-tilbud{offer.sure ? '' : ' · måske'}</p>
+			<p class="what">{offer.heading}</p>
+			<p class="small">
+				{#if offer.price !== null}<b>{kroner(offer.price)}</b>{/if}{#if offer.pre_price}{' '}<s class="muted">{kroner(offer.pre_price)}</s>{/if}{#if offer.amount}{' · '}{offer.amount}{/if}
+				{' · '}gælder til {weekdayName(offer.until).toLowerCase()} {shortDate(offer.until)}
+			</p>
+			{#if !offer.sure}<p class="small muted">Appen er ikke sikker på, at det er den samme vare.</p>{/if}
+			<button type="button" class="btn sm" onclick={() => onreject(offer)}>Ikke dette tilbud</button>
+		</div>
+	{/each}
 	{#if item.sources.length}
 		<ul>
 			{#each item.sources as src}
@@ -70,6 +84,33 @@
 </Sheet>
 
 <style>
+	.offer {
+		margin: 4px var(--gutter) 10px;
+		padding: 12px 14px;
+		border-radius: var(--r-tile);
+		background: var(--soft);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	.offer p {
+		margin: 0;
+	}
+	.offer .eyebrow {
+		font-size: var(--fs-label);
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.offer .what {
+		font-weight: 600;
+	}
+	.offer .btn {
+		margin-top: 8px;
+		background: var(--card);
+	}
 	.line {
 		padding-block: 4px 8px;
 	}

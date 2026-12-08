@@ -8,12 +8,14 @@
     madplan-admin reset-2fa <brugernavn>      # tabt telefon: slår tofaktor fra på admin-siden
     madplan-admin list-users
     madplan-admin backup [--keep 14]
+    madplan-admin offers [--fil tilbud.json]  # hent Bilkas tilbud nu
 """
 
 import argparse
 import getpass
+import json
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import select
@@ -54,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     sa.add_argument("--fjern", action="store_true", help="fjern systemadmin igen")
     sub.add_parser("list-users")
     sub.add_parser("backup").add_argument("--keep", type=int, default=14, help="antal dage, der gemmes")
+    of = sub.add_parser("offers", help="hent Bilkas tilbud nu (ellers sker det af sig selv hver morgen)")
+    of.add_argument("--fil", help="JSON-fil med tilbud i stedet for at hente (til afprøvning)")
     args = ap.parse_args(argv)
 
     settings = load_settings()
@@ -74,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
                     " [systemadmin]" if u.is_system_admin else "")
                 print(u.username + flags)
             return 0
+        if args.cmd == "offers":
+            return _offers(db, s, args.fil)
         if args.cmd == "list-households":
             for h in s.scalars(select(Household).order_by(Household.id)):
                 names = s.scalars(
@@ -161,3 +167,22 @@ def backup(data_dir: Path, keep: int, today: date | None = None) -> Path:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def _offers(db: Database, s, path: str | None) -> int:
+    from .offers.store import fetch_and_refresh, refresh
+    from .offers.tjek import Offer as TjekOffer
+
+    if path:
+        rows = json.loads(Path(path).read_text("utf-8"))
+        # Afprøvning med en gammel avis: gør den gyldig fra i dag og en uge frem.
+        now = datetime.now(timezone.utc)
+        fmt = "%Y-%m-%dT%H:%M:%S+0000"
+        rows = [{**r, "run_from": (now - timedelta(days=1)).strftime(fmt),
+                 "run_till": (now + timedelta(days=6)).strftime(fmt)} for r in rows]
+        r = refresh(s, [TjekOffer(**row) for row in rows])
+    else:
+        r = fetch_and_refresh(db.sessionmaker)
+    print(f"{r.offers} tilbud, {r.matches} koblinger til varer. Haiku: {'ja' if r.haiku else 'nej (bruger reglerne)'}"
+          f", {r.asked_haiku} nye vurderinger.")
+    return 0
