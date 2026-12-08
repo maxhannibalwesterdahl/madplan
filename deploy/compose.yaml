@@ -26,6 +26,8 @@ services:
     build: ..
     environment:
       - APP_SECRET=${APP_SECRET}
+      # Valgfri: Claude Haiku tjekker Bilka-tilbuddene (madplan.offers.ai). Tom = kun reglerne.
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
     volumes:
       - madplan-data:/data
     # Ingen porte ud af Docker: appen kan kun nås via tailscale-containeren.

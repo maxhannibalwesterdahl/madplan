@@ -96,6 +96,10 @@ butikken) og "har hjemme" (fjerner varen fra planen) er to handlinger.
 - Tilbudsmatchning mod ingredienstabellen, med rettelser gemt som synonymer.
 - Tilbudsmarkering på indkøbslisten.
 - *Færdig:* tilbud vises på listen, og forkerte matches kan rettes med to tryk.
+- Bygget 08-12-2026 (ikke i drift endnu): daglig hentning (`offers/store.py`),
+  Claude Haiku tjekker koblingerne, når `ANTHROPIC_API_KEY` er sat (`offers/ai.py`,
+  målt med `scripts/offer_ai_report.py`), mærke og "Ikke dette tilbud" på listen.
+  Uden nøgle bruges reglerne alene, med usikre tilbud som "Tilbud?".
 
 ## Fase 5 – Søgning og forslag
 

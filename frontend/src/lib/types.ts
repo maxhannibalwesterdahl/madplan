@@ -260,6 +260,21 @@ export interface ShoppingItem {
 	ingredient_name: string | null;
 	// Faste varer: teksten, familien skrev (rækken er også en fast vare)
 	staple?: string | null;
+	// Bilka-tilbud, der gælder nu (sikre først, så billigste)
+	offers?: ShoppingOffer[];
+}
+
+export interface ShoppingOffer {
+	id: string;
+	heading: string;
+	price: number | null;
+	pre_price: number | null;
+	amount: string | null;
+	/** Sidste dag, tilbuddet gælder */
+	until: string;
+	/** false: appen er ikke sikker på, at det er den samme vare */
+	sure: boolean;
+	ingredient_id: number;
 }
 
 // Faste varer (backend/src/madplan/api/shopping.py): kommer på hver uges liste.

@@ -12,6 +12,7 @@ from ..auth import RateLimiter
 from ..catalog import rematch_open_lines, sync_seed
 from ..config import Settings, load_settings
 from ..db import Database, make_engine, migrate
+from ..offers.store import run_forever as fetch_offers_forever
 from ..reminders import run_forever
 from . import admin, auth_routes, household, ingredients, plans, recipes, reminders, shopping, siri
 from .deps import CurrentUser, get_settings  # noqa: F401  (bruges af ruterne)
@@ -41,8 +42,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 log.exception("genmatch ved opstart fejlede; appen starter alligevel")
         # Påmindelser ("husk kød op af fryseren") sendes kl. 19 fra en baggrundsopgave.
         task = asyncio.create_task(run_forever(app.state.db.sessionmaker, settings.data_dir))
+        # Bilka-tilbud hentes én gang om dagen (madplan.offers.store).
+        offers_task = asyncio.create_task(fetch_offers_forever(app.state.db.sessionmaker))
         yield
         task.cancel()
+        offers_task.cancel()
         engine.dispose()
 
     app = FastAPI(title="Madplan", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)

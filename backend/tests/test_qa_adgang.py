@@ -159,6 +159,8 @@ NO_FOREIGN_IDS = {
     ("GET", "/api/push/key"), ("POST", "/api/push/subscriptions"),
     # Siri: egne nøgler og nøglens egen familie: test_siri.py
     ("GET", "/api/me/keys"), ("POST", "/api/me/keys"), ("DELETE", "/api/me/keys/{key_id}"), ("POST", "/api/siri/add"),
+    # Tilbud er fælles; afvisningen gælder kun egen familie: test_offers_store.py
+    ("POST", "/api/offers/{offer_id}/reject"),
 }
 
 

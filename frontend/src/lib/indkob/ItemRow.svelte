@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { weekday } from '$lib/dates';
-	import { formatAmounts } from '$lib/format';
+	import { formatAmounts, offerLabel } from '$lib/format';
 	import type { ShoppingItem } from '$lib/types';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { longpress } from '$lib/ui/longpress';
@@ -19,6 +19,8 @@
 	let { item, checked, ontoggle, onmore, onpick }: Props = $props();
 
 	const amount = $derived(formatAmounts(item.amounts, item.unquantified));
+	// Det bedste tilbud (sikre først, så billigste). Resten står i arket.
+	const offer = $derived(item.offers?.[0] ?? null);
 	const caption = $derived(
 		[
 			item.days.map(weekday).join(', '),
@@ -44,8 +46,12 @@
 		<Tick {checked} size="lg" />
 		<span class="grow">
 			<span class="what">{#if amount}<b>{amount}</b>{' '}{/if}{item.name}</span>
-			{#if caption || item.staple}
-				<span class="cap">{#if item.staple}<span class="tag">fast</span>{' '}{/if}{caption}</span>
+			{#if caption || item.staple || offer}
+				<span class="cap"
+					>{#if item.staple}<span class="tag">fast</span>{' '}{/if}{#if offer}<span class="tag offer" class:maybe={!offer.sure}
+							>{offerLabel(offer)}</span
+						>{' '}{/if}{caption}</span
+				>
 			{/if}
 		</span>
 	</button>
@@ -98,6 +104,21 @@
 	.done .what {
 		color: var(--muted);
 		text-decoration-color: currentColor;
+	}
+	/* Tilbud: tomat. Usikkert tilbud: gråt med stiplet kant, så det ikke kun er farven. */
+	.offer {
+		color: var(--tomat);
+		background: var(--tomat-soft);
+	}
+	.offer.maybe {
+		color: var(--muted);
+		background: var(--soft);
+		outline: 1px dashed var(--ring);
+		outline-offset: -1px;
+	}
+	.done .offer {
+		color: var(--muted);
+		background: var(--soft);
 	}
 	.more {
 		flex: none;

@@ -9,7 +9,7 @@ import json
 import time
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -21,10 +21,12 @@ from sqlalchemy.orm import Session, selectinload
 from ..adjustments import load_adjustments, parse_extras
 from ..catalog import Catalog
 from ..matching import Overlay, ingredient_map, learn_preference
-from ..config import local_today
+from ..config import TZ, local_today
 from ..ingredients.matcher import DEPARTMENTS, key as item_key
 from ..models import (
     Household,
+    HouseholdOfferReject,
+    Offer,
     HouseholdStaple,
     Ingredient,
     Plan,
@@ -36,6 +38,7 @@ from ..models import (
     ShoppingCheck,
     ShoppingExtra,
 )
+from ..offers.store import active as active_offers, heading_key
 from ..planning import scale
 from ..shopping import combine, cover
 from .deps import CurrentHousehold, DbSession, pantry_ids
@@ -60,6 +63,21 @@ class SourceOut(BaseModel):
     raw: str
 
 
+class OfferOut(BaseModel):
+    id: str
+    heading: str
+    price: float | None
+    pre_price: float | None
+    # Mængden, som avisen skriver den ("1 l", "24 × 33 cl", "400-500 g")
+    amount: str | None
+    # Sidste dag, tilbuddet gælder (dansk tid)
+    until: date
+    # False: appen er ikke sikker på, at tilbuddet er den samme vare ("Tilbud?")
+    sure: bool
+    # Varen, tilbuddet er koblet til (til "Ikke dette tilbud")
+    ingredient_id: int
+
+
 class ItemOut(BaseModel):
     key: str
     name: str
@@ -78,6 +96,8 @@ class ItemOut(BaseModel):
     ingredient_name: str | None = None
     # Faste varer: teksten, familien skrev (vises som "fast")
     staple: str | None = None
+    # Bilka-tilbud, der gælder nu for varen (sikre først, så billigste)
+    offers: list[OfferOut] = []
 
 
 class PantryOut(BaseModel):
@@ -330,6 +350,34 @@ def _item_amounts(buy: list[_Part], group: list[HouseholdStaple] | None, ing: In
     return [AmountOut(quantity=a.quantity, unit=a.unit) for a in covered]
 
 
+def _offer_amount(o: Offer) -> str | None:
+    if o.size_from is None or not o.unit:
+        return None
+    size = f"{o.size_from:g}" if o.size_to in (None, o.size_from) else f"{o.size_from:g}-{o.size_to:g}"
+    size = size.replace(".", ",")
+    return f"{o.pieces} × {size} {o.unit}" if o.pieces and o.pieces > 1 else f"{size} {o.unit}"
+
+
+def offers_by_ingredient(session: Session, hh: Household) -> dict[int, list[OfferOut]]:
+    """Tilbud, der gælder nu, pr. vare. Familiens "Ikke dette tilbud" er trukket fra."""
+    rejected = {(r.key, r.ingredient_id) for r in session.scalars(
+        select(HouseholdOfferReject).where(HouseholdOfferReject.household_id == hh.id))}
+    out: dict[int, list[OfferOut]] = defaultdict(list)
+    for o in active_offers(session):
+        k = heading_key(o.heading)
+        till = o.run_till if o.run_till.tzinfo else o.run_till.replace(tzinfo=timezone.utc)
+        for m in o.matches:
+            if (k, m.ingredient_id) in rejected:
+                continue
+            out[m.ingredient_id].append(OfferOut(
+                id=o.id, heading=o.heading, price=o.price, pre_price=o.pre_price, amount=_offer_amount(o),
+                until=till.astimezone(TZ).date(), sure=m.confidence == "sikker", ingredient_id=m.ingredient_id,
+            ))
+    for lst in out.values():
+        lst.sort(key=lambda x: (not x.sure, x.price if x.price is not None else 1e9))
+    return out
+
+
 def build(session: Session, hh: Household, plan: Plan | None, now_ms: int | None = None, today: date | None = None) -> ShoppingOut:
     now_ms = now_ms or int(time.time() * 1000)
     order = department_order(session, hh)
@@ -384,6 +432,15 @@ def build(session: Session, hh: Household, plan: Plan | None, now_ms: int | None
             amounts=[], unquantified=False, days=[], sources=[], checked=e.checked, kind="extra", source=e.source,
             unknown=e.ingredient is None, ingredient_name=e.ingredient.name if e.ingredient else None,
         ))
+
+    # Tilbud på varer, appen kender. Egne varer ("e:<id>") via den vare, de er koblet til.
+    offers = offers_by_ingredient(session, hh)
+    if offers:
+        extra_ing = {f"e:{e.id}": e.ingredient_id for e in extras}
+        for item in items:
+            ing_id = int(item.key[2:]) if item.key.startswith("i:") else extra_ing.get(item.key)
+            if ing_id is not None:
+                item.offers = offers.get(ing_id, [])
 
     rank = {c: i for i, c in enumerate(order)}
     items.sort(key=lambda i: (rank.get(i.department, 99), i.name.lower()))
@@ -670,6 +727,33 @@ def set_home(body: HomeIn, session: DbSession, hh: CurrentHousehold) -> Shopping
                 meal.line_states.remove(st)
     session.commit()
     return build(session, hh, plan)
+
+
+class OfferRejectIn(BaseModel):
+    ingredient_id: int
+    # Fortryd: fjern afvisningen igen
+    rejected: bool = True
+
+
+@router.post("/offers/{offer_id}/reject")
+def reject_offer(offer_id: str, body: OfferRejectIn, session: DbSession, hh: CurrentHousehold,
+                 plan_id: int | None = None, today: date | None = None) -> ShoppingOut:
+    """"Ikke dette tilbud" for en vare. Gælder hele familien og huskes på tilbuddets navn,
+    så det samme tilbud heller ikke vises, når det kommer igen en anden uge."""
+    offer = session.get(Offer, offer_id)
+    if offer is None:
+        raise HTTPException(status_code=404, detail="Tilbuddet findes ikke længere")
+    _ingredient(session, body.ingredient_id)
+    k = heading_key(offer.heading)
+    row = session.scalar(select(HouseholdOfferReject).where(
+        HouseholdOfferReject.household_id == hh.id, HouseholdOfferReject.key == k,
+        HouseholdOfferReject.ingredient_id == body.ingredient_id))
+    if body.rejected and row is None:
+        session.add(HouseholdOfferReject(household_id=hh.id, key=k, ingredient_id=body.ingredient_id))
+    elif not body.rejected and row is not None:
+        session.delete(row)
+    session.commit()
+    return build(session, hh, choose_plan(session, hh, plan_id, today), today=today)
 
 
 @router.get("/settings/departments")

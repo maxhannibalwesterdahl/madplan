@@ -494,3 +494,72 @@ class ApiKey(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# --- Tilbud ----------------------------------------------------------------------
+
+
+class Offer(Base):
+    """Et tilbud fra kædens madvareavis (Tjek). Fælles for alle familier.
+    Erstattes ved hver hentning; udløbne tilbud slettes."""
+
+    __tablename__ = "offer"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # Tjeks id
+    dealer: Mapped[str] = mapped_column(String(40))
+    heading: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text, default="")
+    price: Mapped[float | None] = mapped_column(Float)
+    pre_price: Mapped[float | None] = mapped_column(Float)
+    size_from: Mapped[float | None] = mapped_column(Float)
+    size_to: Mapped[float | None] = mapped_column(Float)
+    unit: Mapped[str | None] = mapped_column(String(20))
+    pieces: Mapped[int | None] = mapped_column(Integer)
+    # UTC
+    run_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    run_till: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    matches: Mapped[list["OfferMatch"]] = relationship(back_populates="offer", cascade="all, delete-orphan")
+
+
+class OfferMatch(Base):
+    """En vare, tilbuddet dækker. "sikker" vises som tilbud, "usikker" som "Tilbud?"."""
+
+    __tablename__ = "offer_match"
+    __table_args__ = (UniqueConstraint("offer_id", "ingredient_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    offer_id: Mapped[str] = mapped_column(ForeignKey("offer.id", ondelete="CASCADE"), index=True)
+    ingredient_id: Mapped[int] = mapped_column(ForeignKey("ingredient.id", ondelete="CASCADE"), index=True)
+    confidence: Mapped[str] = mapped_column(String(10))
+    # "regel", "haiku" eller "begge"
+    source: Mapped[str] = mapped_column(String(10))
+
+    offer: Mapped[Offer] = relationship(back_populates="matches")
+
+
+class OfferVerdict(Base):
+    """Haikus svar for et tilbudsnavn, så det samme tilbud ikke vurderes igen næste uge."""
+
+    __tablename__ = "offer_verdict"
+
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)  # matcher.key(heading)
+    # JSON-liste med varenavne
+    items: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class HouseholdOfferReject(Base):
+    """Familien har sagt "Ikke dette tilbud" til et tilbud for en vare. Gemmes på
+    tilbudsnavnet, så det samme tilbud ikke vises igen, når det kommer tilbage."""
+
+    __tablename__ = "household_offer_reject"
+    __table_args__ = (UniqueConstraint("household_id", "key", "ingredient_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    household_id: Mapped[int] = mapped_column(ForeignKey("household.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(300))
+    ingredient_id: Mapped[int] = mapped_column(ForeignKey("ingredient.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -5,6 +5,7 @@ description = "Ugentlig madplan med samlet indkøbsliste"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.16",
+    "anthropic>=2.18",
     "argon2-cffi>=23",
     "beautifulsoup4>=4.12",
     "cryptography>=44",

@@ -4,13 +4,14 @@
 	import { periodLong, today } from '$lib/dates';
 	import Fold from '$lib/Fold.svelte';
 	import { formatAmounts, itemKey } from '$lib/format';
+	import { weekdayName } from '$lib/dates';
 	import AddBar from '$lib/indkob/AddBar.svelte';
 	import ItemRow from '$lib/indkob/ItemRow.svelte';
 	import ItemSheet from '$lib/indkob/ItemSheet.svelte';
 	import PickSheet from '$lib/indkob/PickSheet.svelte';
 	import { navState } from '$lib/nav.svelte';
 	import { shopping } from '$lib/shopping.svelte';
-	import type { IngredientRef, PlanBrief, ReviewLine, ShoppingData, ShoppingItem } from '$lib/types';
+	import type { IngredientRef, PlanBrief, ReviewLine, ShoppingData, ShoppingItem, ShoppingOffer } from '$lib/types';
 	import { OFFLINE, say } from '$lib/ui/copy';
 	import Icon from '$lib/ui/Icon.svelte';
 	import ScreenHeader from '$lib/ui/ScreenHeader.svelte';
@@ -287,6 +288,28 @@
 		action(() => api<ShoppingData>(`/shopping/extras/${key.slice(2)}${planQuery()}`, { method: 'DELETE' }));
 	}
 
+	// "Ikke dette tilbud": arket lukker, og en besked med Fortryd står over feltet.
+	let undoOffer = $state.raw<{ offer: ShoppingOffer; name: string } | null>(null);
+	function rejectOffer(offer: ShoppingOffer, name: string, rejected = true) {
+		sheetKey = null;
+		undoOffer = rejected ? { offer, name } : null;
+		action(() =>
+			api<ShoppingData>(`/offers/${encodeURIComponent(offer.id)}/reject${planQuery()}`, {
+				method: 'POST',
+				body: { ingredient_id: offer.ingredient_id, rejected }
+			})
+		);
+	}
+
+	// Øverst på listen: hvor mange af de varer, der mangler, har et tilbud.
+	const offerCount = $derived((data?.items ?? []).filter((i) => !isChecked(i) && i.offers?.length).length);
+	const offerUntil = $derived(
+		(data?.items ?? [])
+			.flatMap((i) => i.offers ?? [])
+			.map((o) => o.until)
+			.sort()[0] ?? null
+	);
+
 	function outOfStock(ingredientId: number) {
 		action(() =>
 			api<ShoppingData>(`/shopping/extras${planQuery()}`, {
@@ -327,6 +350,10 @@
 			<p class="net">Henter listen.</p>
 		{/if}
 	</div>
+
+	{#if offerCount}
+		<p class="offers"><b>Bilka-tilbud</b> på {offerCount} {offerCount === 1 ? 'vare' : 'varer'} på listen{#if offerUntil}{' · '}gælder til {weekdayName(offerUntil).toLowerCase()}{/if}</p>
+	{/if}
 
 	{#if shopping.selected !== null}
 		<p class="pad back"><button type="button" class="chip" onclick={() => showPlan(null)}>Denne uge</button></p>
@@ -412,6 +439,14 @@
 	<AddBar bind:value={newItem} busy={adding} onadd={addItem}>
 		{#snippet above()}
 			<!-- Det, der kræver serveren, siger til her, lige over feltet. -->
+			{#if undoOffer && !actionError}
+				{@const u = undoOffer}
+				<p class="msg said" role="status">
+					<span class="grow">Tilbuddet er fjernet fra {u.name}.</span>
+					<button type="button" class="btn sm quiet" onclick={() => rejectOffer(u.offer, u.name, false)}>Fortryd</button>
+					<button type="button" class="rnd" aria-label="Luk beskeden" onclick={() => (undoOffer = null)}><Icon name="x" size={16} /></button>
+				</p>
+			{/if}
 			{#if actionError}
 				<p class="msg said" role="alert" aria-live="assertive">
 					<span class="grow">{actionError}</span>
@@ -430,6 +465,7 @@
 		onhome={() => setHome(item.key, true)}
 		onpick={() => pickFor(item)}
 		onremove={() => removeExtra(item.key)}
+		onreject={(offer) => rejectOffer(offer, item.name)}
 		onclose={() => (sheetKey = null)}
 	/>
 {/if}
@@ -485,6 +521,16 @@
 	}
 	.net {
 		padding-top: 8px;
+	}
+	.offers {
+		margin: 10px var(--gutter) 0;
+		padding: 8px 12px;
+		border-radius: var(--r-small);
+		background: var(--tomat-soft);
+		font-size: 14.5px;
+	}
+	.offers b {
+		color: var(--tomat);
 	}
 	.back {
 		padding-block: 8px 4px;
